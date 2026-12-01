@@ -22,11 +22,23 @@ function logStorageFailure(operation, error) {
     } else if (status === 400) reason = "upload_rejected";
     else if (status === 420 || status === 429) reason = "provider_rate_limited";
     else if (/ETIMEDOUT|ECONNRESET|ENOTFOUND/.test(error?.code ?? "")) reason = "network_error";
+    let providerHint;
+    if (operation === "upload" && status === 403 && !error?.nonJson) {
+        providerHint = message;
+        for (const secret of [process.env.API_KEY, process.env.API_SECRET].filter(Boolean)) {
+            providerHint = providerHint.replaceAll(secret, "[redacted]");
+        }
+        providerHint = providerHint
+            .replace(/https?:\/\/\S+|[^\s@]+@[^\s@]+|[a-z0-9_-]{14,}/gi, "[redacted]")
+            .replace(/[\r\n\t]/g, " ")
+            .slice(0, 160);
+    }
     console.error(JSON.stringify({
         event: "image_storage_failed",
         operation,
         reason,
         providerStatus: Number.isInteger(status) && status >= 400 && status <= 599 ? status : undefined,
+        providerHint,
     }));
 }
 

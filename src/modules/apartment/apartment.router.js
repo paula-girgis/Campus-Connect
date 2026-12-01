@@ -1,23 +1,40 @@
 import { Router } from "express";
-import { addApartment, getApartments, getApartmentById, updateApartment, deleteApartment ,searchApartmentByCity} from "./apartment.controller.js";
-import { apartmentValidation } from "../apartment/apartment.validation.js";
-import Joi from "joi"; 
-import { isValid } from "../../middleware/validation.middleware.js";
-import { fileUpload } from "../../utils/multer.js"; // Import multer
-import { filterObject } from "../../utils/multer.js";
 import { isAuthenticated } from "../../middleware/authentication.middelware.js";
 import { isAuthorized } from "../../middleware/authrization.middelware.js";
+import { isValid } from "../../middleware/validation.middleware.js";
+import { asyncHandler } from "../../utils/asynchandler.js";
+import { parseImageUpload, validateImageUpload } from "../../utils/multer.js";
+import {
+    addApartment,
+    deleteApartment,
+    getApartmentById,
+    getApartments,
+    searchApartmentByCity,
+    updateApartment,
+} from "./apartment.controller.js";
+import {
+    apartmentCityValidation,
+    apartmentIdValidation,
+    apartmentValidation,
+    updateApartmentValidation,
+} from "./apartment.validation.js";
 
 const router = Router();
+const renter = isAuthorized(["renter"]);
+const apartmentId = isValid(apartmentIdValidation, "params");
 
-// ✅ Add `fileUpload("image")` before `isValid`
-router.post("/addApartment", isAuthenticated ,isAuthorized(["renter"]), fileUpload(filterObject.image).single("image"), isValid(apartmentValidation), addApartment);
-router.get("/getApartments",isAuthenticated, getApartments);
-router.get("/getApartmentById/:id", isAuthenticated,getApartmentById);
-router.put("/updateApartment/:id", isAuthenticated,isAuthorized(["renter"]),updateApartment);
-router.delete("/deleteApartment/:id", isAuthenticated,isAuthorized(["renter"]),deleteApartment);
-router.get("/SearchByCity",isAuthenticated, searchApartmentByCity);
-
-
+router.post(
+    "/addApartment",
+    isAuthenticated, renter, parseImageUpload, isValid(apartmentValidation, "body"),
+    validateImageUpload, asyncHandler(addApartment),
+);
+router.get("/getApartments", isAuthenticated, asyncHandler(getApartments));
+router.get("/getApartmentById/:id", isAuthenticated, apartmentId, asyncHandler(getApartmentById));
+router.put(
+    "/updateApartment/:id",
+    isAuthenticated, renter, apartmentId, isValid(updateApartmentValidation, "body"), asyncHandler(updateApartment),
+);
+router.delete("/deleteApartment/:id", isAuthenticated, renter, apartmentId, asyncHandler(deleteApartment));
+router.get("/SearchByCity", isAuthenticated, isValid(apartmentCityValidation, "query"), asyncHandler(searchApartmentByCity));
 
 export default router;

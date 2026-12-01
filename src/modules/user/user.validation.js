@@ -14,6 +14,7 @@ export const registerSchema = joi.object({
         .required(),
     email: joi.string()
         .email()
+        .lowercase()
         .required(),
     password: joi.string()
         .min(8)
@@ -21,16 +22,16 @@ export const registerSchema = joi.object({
         .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%?&]).{8,32}$/)
         .message("Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%?&)")
         .required(),
-    
-    
+    role: joi.string()
+        .valid('user', 'renter')
+        .required()
 }).required();
 
 // Activate Account Schema
 export const activateSchema = joi.object({
     activationCode: joi.string()
-        .length(6)
-        .pattern(/^\d+$/)
-        .message("Activation code must be a 6-digit number")
+        .pattern(/^(?:[a-f0-9]{48}|\d{6})$/)
+        .message('Invalid activation token')
         .required()
 }).required();
 
@@ -38,6 +39,7 @@ export const activateSchema = joi.object({
 export const loginSchema = joi.object({
     email: joi.string()
         .email()
+        .lowercase()
         .required(),
     password: joi.string()
         .required()
@@ -47,6 +49,7 @@ export const loginSchema = joi.object({
 export const forgetCodeSchema = joi.object({
     email: joi.string()
         .email()
+        .lowercase()
         .required()
 }).required();
 
@@ -54,11 +57,12 @@ export const forgetCodeSchema = joi.object({
 export const resetPassSchema = joi.object({
     email: joi.string()
         .email()
+        .lowercase()
         .required(),
     forgetCode: joi.string()
         .length(5)
         .pattern(/^\d+$/)
-        .message("Reset code must be a 6-digit number")
+        .message("Reset code must be a 5-digit number")
         .required(),
         password: joi.string()
         .min(8)

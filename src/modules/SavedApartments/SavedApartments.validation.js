@@ -1,15 +1,4 @@
-import Joi from "joi";
+import Joi from 'joi';
 
-// Upload Image Schema
-export const SaveApartmentSchema = Joi.object({
-    apartment_id: Joi.string()
-        .length(24) // MongoDB ObjectId length
-        .hex()
-        .required()
-        .messages({
-            "any.required": "Apartment ID is required",
-            "string.empty": "Apartment ID cannot be empty",
-            "string.length": "Invalid Apartment ID format",
-            "string.hex": "Apartment ID must be a valid ObjectId",
-        }),
-}).required();
+export const saveApartmentSchema = Joi.object({ apartmentId: Joi.string().hex().length(24).required() });
+export const searchSavedApartmentSchema = Joi.object({ city: Joi.string().trim().max(100).required() });

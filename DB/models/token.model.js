@@ -25,4 +25,4 @@ const tokenSchema = new Schema({
 
   { timestamps: true })
 // model 
-export const Token = mongoose.model.token || model('Token', tokenSchema)
+export const Token = mongoose.models.Token || model('Token', tokenSchema)

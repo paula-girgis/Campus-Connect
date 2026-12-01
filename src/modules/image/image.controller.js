@@ -1,80 +1,48 @@
+import { Apartment } from "../../../DB/models/apartment.model.js";
 import { Image } from "../../../DB/models/image.model.js";
-import cloudinary from "../../utils/cloudnairy.js";
+import { destroyApartmentImage, uploadApartmentImage } from "../../utils/cloudnairy.js";
+import { apartmentOwnershipError, ownedApartmentFilter } from "../apartment/apartment.controller.js";
 
-//upload image
+export async function uploadImage(req, res) {
+    const { apartment_id } = req.validated;
+    const owner = ownedApartmentFilter(apartment_id, req.user._id);
+    if (!await Apartment.exists(owner)) throw await apartmentOwnershipError(apartment_id);
 
-
-export const uploadImage = async (req, res) => {
+    const photo = await uploadApartmentImage(req.file.buffer);
+    const image = new Image({ ...photo, apartment_id, user_id: req.user._id });
     try {
-      // 🛠 Log the file to check if it's being processed
-
-        if (!req.file) {
-            return res.status(400).json({ message: "No file uploaded" });
+        await image.save();
+        // A listing can be deleted while the external upload is in progress.
+        if (!await Apartment.exists(owner)) {
+            throw new Error("Apartment is unavailable", { cause: 409 });
         }
-
-        const { apartment_id } = req.body;
-
-        // Upload to Cloudinary using stream
-        const uploadStream = cloudinary.uploader.upload_stream(
-            { folder: "apartments" },
-            async (error, cloudinaryResult) => {
-                if (error) {
-                    return res.status(500).json({ message: "Cloudinary upload failed", error });
-                }
-
-                try {
-                    // Save Image URL to MongoDB
-                    const newImage = new Image({
-                        url: cloudinaryResult.secure_url,
-                        apartment_id,
-                    });
-
-                    await newImage.save();
-                    return res.status(201).json({ message: "Image uploaded successfully", image: newImage });
-                } catch (dbError) {
-                    return res.status(500).json({ message: "Database error", error: dbError });
-                }
-            }
-        );
-
-        // Send image buffer to Cloudinary
-        uploadStream.end(req.file.buffer);
-
     } catch (error) {
-        // If an error occurs before the stream callback, return an error response
-        return res.status(500).json({ message: "Server error", error });
+        await Promise.all([
+            Image.deleteOne({ _id: image._id }),
+            destroyApartmentImage(photo.cloudinaryPublicId),
+        ]);
+        throw error;
     }
-};
 
-// get image by id
-export const getImageById = async (req, res, next) => {
-    try {
-        const image = await Image.findById(req.params.id);
-        if (!image) return res.status(404).json({ message: "Image not found" });
+    res.status(201).json({ message: "Image uploaded successfully", image });
+}
 
-        res.status(200).json({ success: true, image });
-    } catch (error) {
-        next(error);
-    }
-};
+export async function getImageById(req, res) {
+    const image = await Image.findById(req.validated.id);
+    if (!image) return res.status(404).json({ message: "Image not found" });
+    res.status(200).json({ success: true, image });
+}
 
-//delete image by id 
-export const deleteImage = async (req, res, next) => {
-    try {
-        const image = await Image.findById(req.params.id);
-        if (!image) return res.status(404).json({ message: "Image not found" });
+export async function deleteImage(req, res) {
+    const image = await Image.findById(req.validated.id).select("+user_id +cloudinaryPublicId");
+    if (!image) return res.status(404).json({ message: "Image not found" });
 
-        // Extract Cloudinary public ID
-        const publicId = image.url.split("/").pop().split(".")[0];
+    const ownsImage = image.user_id
+        ? image.user_id.equals(req.user._id)
+        : await Apartment.exists(ownedApartmentFilter(image.apartment_id, req.user._id));
+    if (!ownsImage) throw new Error("Image ownership is required", { cause: 403 });
 
-        // Delete from Cloudinary
-        await cloudinary.uploader.destroy(publicId);
-
-        // Delete from Database
-        await Image.findByIdAndDelete(req.params.id);
-
-        res.status(200).json({ message: "Image deleted successfully" });
-    } catch (error) {
-        next(error);
-    }
-};
+    await destroyApartmentImage(image.cloudinaryPublicId);
+    await Image.deleteOne({ _id: image._id });
+    res.status(200).json({ message: "Image deleted successfully" });
+}

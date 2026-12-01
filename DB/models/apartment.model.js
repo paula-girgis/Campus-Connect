@@ -27,7 +27,13 @@ const apartmentSchema = new Schema({
         type: String, required: true
     },
     user_id: {
-        type: Types.ObjectId, ref: 'User', required: true
+        type: Types.ObjectId, ref: 'User', required: true, immutable: true
+    },
+    ownershipVerified: {
+        type: Boolean, select: false
+    },
+    deletionPending: {
+        type: Boolean, select: false
     },
     location: { 
         type: String 
@@ -35,6 +41,14 @@ const apartmentSchema = new Schema({
     mapsLink: {
         type: String
     }
-}, { timestamps: true });
+}, {
+    timestamps: true,
+    toJSON: {
+        transform(_document, result) {
+            delete result.ownershipVerified;
+            delete result.deletionPending;
+        }
+    }
+});
 
 export const Apartment = mongoose.models.Apartment || model('Apartment', apartmentSchema);

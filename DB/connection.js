@@ -1,12 +1,6 @@
-import mongoose from "mongoose"
+import mongoose from 'mongoose';
 
-export const connectDB = async ()=>{
-   return await mongoose.connect(process.env.CONNECTION_URL)
-    .then(()=>{
-        console.log('DB is connected successfully !')
-        
-    }).catch((error)=>{
-        console.log("connection failed" , error)
-    })
-
+export function connectDB(uri = process.env.CONNECTION_URL) {
+    if (!uri) throw new Error('CONNECTION_URL is required');
+    return mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
 }

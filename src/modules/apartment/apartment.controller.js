@@ -1,164 +1,115 @@
-// controllers/apartmentController.js
-import { Apartment } from '../../../DB/models/apartment.model.js';
-import { Image } from '../../../DB/models/image.model.js';
-import { v2 as cloudinary } from "cloudinary";
-import mongoose from 'mongoose'
+import mongoose from "mongoose";
+import { Apartment } from "../../../DB/models/apartment.model.js";
+import { Image } from "../../../DB/models/image.model.js";
+import { destroyApartmentImage, uploadApartmentImage } from "../../utils/cloudnairy.js";
 
+const apartmentImages = [
+    {
+        $lookup: {
+            from: "images",
+            localField: "_id",
+            foreignField: "apartment_id",
+            as: "images",
+        },
+    },
+    { $unset: ["ownershipVerified", "deletionPending", "images.user_id", "images.cloudinaryPublicId"] },
+];
 
+function mapsLink(location) {
+    return location
+        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(location)}`
+        : null;
+}
 
-export const addApartment = async (req, res) => {
+export function ownedApartmentFilter(id, userId) {
+    return { _id: id, user_id: userId, ownershipVerified: true, deletionPending: { $ne: true } };
+}
+
+export async function apartmentOwnershipError(id) {
+    return await Apartment.exists({ _id: id })
+        ? new Error("Apartment ownership is required", { cause: 403 })
+        : new Error("Apartment not found", { cause: 404 });
+}
+
+export async function addApartment(req, res) {
+    const apartment = new Apartment({
+        ...req.validated,
+        user_id: req.user._id,
+        ownershipVerified: true,
+        mapsLink: mapsLink(req.validated.location),
+    });
+    await apartment.validate();
+
+    const photo = await uploadApartmentImage(req.file.buffer);
+    let image;
     try {
-        // Check if the image file exists in the request
-        if (!req.file) {
-            return res.status(400).json({ message: "Image is required" });
-        }
-
-        // Extract location from the request body
-        const { location } = req.body;
-
-        // Generate the Google Maps link if location is provided
-        const mapsUrl = location 
-            ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(location)}`
-            : null;
-
-        // Upload the image to Cloudinary
-        const cloudinaryUpload = await new Promise((resolve, reject) => {
-            const stream = cloudinary.uploader.upload_stream(
-                { folder: "apartments" },
-                (error, cloudinaryResult) => {
-                    if (error) reject(error);
-                    else resolve(cloudinaryResult);
-                }
-            );
-            stream.end(req.file.buffer);
+        image = await Image.create({
+            ...photo,
+            apartment_id: apartment._id,
+            user_id: req.user._id,
         });
-
-        // Create a new apartment object
-        const newApartment = new Apartment({
-            ...req.body, // Spread all other fields
-            mapsLink: mapsUrl // Set the maps link dynamically
-        });
-
-        // Save the apartment to the database
-        await newApartment.save();
-
-        // Save the image to the database
-        const newImage = new Image({
-            url: cloudinaryUpload.secure_url,
-            apartment_id: newApartment._id
-        });
-
-        await newImage.save();
-
-        return res.status(201).json({
-            message: "Apartment and image added successfully",
-            apartment: newApartment,
-            image: newImage
-        });
-
+        await apartment.save();
     } catch (error) {
-        console.error("Error:", error);
-        return res.status(500).json({ message: "Server error", error });
-    }
-};
-
-export const getApartments = async (req, res) => {
-    try {
-        const apartments = await Apartment.aggregate([
-            {
-                $lookup: {
-                    from: "images", 
-                    localField: "_id", 
-                    foreignField: "apartment_id", 
-                    as: "images" 
-                }
-            }
+        await Promise.all([
+            Apartment.deleteOne({ _id: apartment._id }),
+            Image.deleteMany({ apartment_id: apartment._id }),
+            destroyApartmentImage(photo.cloudinaryPublicId),
         ]);
-        res.status(200).json(apartments);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
+        throw error;
     }
-};
 
-export const getApartmentById = async (req, res) => {
-    try {
-        const apartment = await Apartment.aggregate([
-            {
-                $match: { _id: new mongoose.Types.ObjectId(req.params.id) } 
-            },
-            {
-                $lookup: {
-                    from: "images", 
-                    localField: "_id", 
-                    foreignField: "apartment_id", 
-                    as: "images" 
-                }
-            }
-        ]);
+    res.status(201).json({ message: "Apartment and image added successfully", apartment, image });
+}
 
-        if (!apartment.length) return res.status(404).json({ error: 'Apartment not found' });
-        res.status(200).json(apartment);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
+export async function getApartments(_req, res) {
+    const apartments = await Apartment.aggregate(apartmentImages);
+    res.status(200).json(apartments);
+}
+
+export async function getApartmentById(req, res) {
+    const apartment = await Apartment.aggregate([
+        { $match: { _id: new mongoose.Types.ObjectId(req.validated.id) } },
+        ...apartmentImages,
+    ]);
+    if (!apartment.length) return res.status(404).json({ error: "Apartment not found" });
+    res.status(200).json(apartment);
+}
+
+export async function updateApartment(req, res) {
+    const { id, ...changes } = req.validated;
+    if (Object.hasOwn(changes, "location")) changes.mapsLink = mapsLink(changes.location);
+
+    const apartment = await Apartment.findOneAndUpdate(
+        ownedApartmentFilter(id, req.user._id),
+        { $set: changes },
+        { new: true, runValidators: true },
+    );
+    if (!apartment) throw await apartmentOwnershipError(id);
+    res.status(200).json(apartment);
+}
+
+export async function deleteApartment(req, res) {
+    const { id } = req.validated;
+    const owner = { _id: id, user_id: req.user._id, ownershipVerified: true };
+    // Stop new uploads while cleanup is pending and allow the owner to retry a partial failure.
+    const apartment = await Apartment.findOneAndUpdate(owner, { $set: { deletionPending: true } });
+    if (!apartment) throw await apartmentOwnershipError(id);
+
+    const images = await Image.find({ apartment_id: id }).select("+cloudinaryPublicId").lean();
+    await Promise.all(images.map(({ cloudinaryPublicId }) => destroyApartmentImage(cloudinaryPublicId)));
+    await Image.deleteMany({ apartment_id: id });
+    await Apartment.deleteOne(owner);
+    res.status(200).json({ message: "Apartment deleted successfully" });
+}
+
+export async function searchApartmentByCity(req, res) {
+    const city = req.validated.city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const apartments = await Apartment.aggregate([
+        { $match: { city: { $regex: city, $options: "i" } } },
+        ...apartmentImages,
+    ]);
+    if (!apartments.length) {
+        return res.status(404).json({ message: "No apartments found in the specified city" });
     }
-};
-
-export const updateApartment = async (req, res) => {
-    try {
-        const updatedApartment = await Apartment.findByIdAndUpdate(req.params.id, req.body, { new: true });
-        res.status(200).json(updatedApartment);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-};
-
-export const deleteApartment = async (req, res) => {
-    try {
-        const apartment = await Apartment.findById(req.params.id);
-        if (!apartment) return res.status(404).json({ error: 'Apartment not found' });
-
-        await Image.deleteMany({ apartment_id: req.params.id });
-
-        await Apartment.findByIdAndDelete(req.params.id);
-
-        res.status(200).json({ message: "Apartment deleted successfully" });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-};
-
-export const searchApartmentByCity = async (req, res) => {
-    try {
-        const { city } = req.query;
-
-        if (!city) {
-            return res.status(400).json({ error: "City query is required" });
-        }
-
-        // Partial match using regex (case-insensitive)
-        const apartments = await Apartment.aggregate([
-            {
-                $match: {
-                    city: { $regex: city, $options: 'i' }
-                }
-            },
-            {
-                $lookup: {
-                    from: "images",  // Name of the collection where images are stored
-                    localField: "_id", // Field in the Apartment collection
-                    foreignField: "apartment_id", // Field in the Image collection
-                    as: "images" // The field that will hold the related images
-                }
-            }
-        ]);
-
-        if (apartments.length === 0) {
-            return res.status(404).json({ message: "No apartments found in the specified city" });
-        }
-
-        res.status(200).json({ apartments });
-
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-};
+    res.status(200).json({ apartments });
+}

@@ -1,103 +1,104 @@
-import { asyncHandler } from '../../utils/asynchandler.js';
-import { User } from '../../../DB/models/user.model.js';
 import bcryptjs from 'bcryptjs';
-import crypto from 'crypto';
-import { sendEmail } from './../../utils/sendEmails.js';
-import { resetPassTemp, signupTemp } from './../../utils/generateHTML.js';
-import { Token } from '../../../DB/models/token.model.js';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import Randomstring from 'randomstring';
+import { Token } from '../../../DB/models/token.model.js';
+import { User } from '../../../DB/models/user.model.js';
+import { asyncHandler } from '../../utils/asynchandler.js';
+import { resetPassTemp, signupTemp } from '../../utils/generateHTML.js';
+import { sendEmail } from '../../utils/sendEmails.js';
+
+function hashPassword(password) {
+    return bcryptjs.hash(password, Number(process.env.SALT_ROUND || 12));
+}
+
+function activationLink(activationCode) {
+    const baseUrl = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL;
+    if (!baseUrl && process.env.NODE_ENV === 'production') {
+        throw new Error('A public API URL is required to send account activation links');
+    }
+    return new URL(
+        `/auth/confirmEmail/${activationCode}`,
+        baseUrl || `http://localhost:${process.env.PORT || 3000}`
+    ).href;
+}
 
 export const register = asyncHandler(async (req, res, next) => {
-    const { FirstName,LastName, email, password, role } = req.body;
-    const isUser = await User.findOne({ email });
-if (isUser) {
-    const error = new Error("Email already exists!");
-    error.statusCode = 409;
-    return next(error);
-}
-    const hashedPassword = bcryptjs.hashSync(password, Number(process.env.SALT_ROUND));
-    const activationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const { FirstName, LastName, email, password, role } = req.validated;
+    const duplicate = new Error('Email already exists!', { cause: 409 });
+    if (await User.exists({ email })) return next(duplicate);
 
-    const user = await User.create({
-        FirstName,
-        LastName,
-        email,
-        password: hashedPassword,
-        role,
-        activationCode
-    });
+    const activationCode = randomBytes(24).toString('hex');
+    const link = activationLink(activationCode);
+    let account;
+    try {
+        account = await User.create({
+            FirstName,
+            LastName,
+            email,
+            password: await hashPassword(password),
+            role,
+            activationCode
+        });
+    } catch (error) {
+        if (error.code === 11000) return next(duplicate);
+        throw error;
+    }
 
-    const baseUrl = process.env.NODE_ENV === 'production'
-        ? `https://${req.get('host')}`
-        : `${req.protocol}://${req.get('host')}`;
-    const link = `${baseUrl}/auth/confirmEmail/${activationCode}`;
-
-    const isSent = await sendEmail({
-        to: email,
-        subject: "Activate your account",
-        html: signupTemp(link)
-    });
-
-    return isSent
-        ? res.json({ success: true, message: "Activate your account!" })
-        : next(new Error("Something went wrong!"));
+    try {
+        await sendEmail({ to: email, subject: 'Activate your account', html: signupTemp(link) });
+    } catch (error) {
+        await User.deleteOne({ _id: account._id, activationCode, isConfirmed: false });
+        throw error;
+    }
+    return res.json({ success: true, message: 'Activate your account!' });
 });
 
-
-// Activate Account
 export const activateAcc = asyncHandler(async (req, res, next) => {
-    const { activationCode } = req.params;
-    const user = await User.findOneAndUpdate({ activationCode }, { isConfirmed: true, $unset: { activationCode: 1 } });
-    if (!user) return next(new Error("Wrong activation code!"), { cause: 400 });
-    return res.json({ success: true, message: "Your account is activated!" });
+    const { activationCode } = req.validated;
+    const user = await User.findOneAndUpdate(
+        { activationCode, isConfirmed: false },
+        { $set: { isConfirmed: true }, $unset: { activationCode: 1 } }
+    );
+    if (!user) return next(new Error('Wrong activation code!', { cause: 400 }));
+    return res.json({ success: true, message: 'Your account is activated!' });
 });
 
-// Login
 export const login = asyncHandler(async (req, res, next) => {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return next(new Error("Invalid email!"), { cause: 404 });
-    if (!user.isConfirmed) return next(new Error("Email must be activated!"), { cause: 400 });
-    
-    const pass = bcryptjs.compareSync(password, user.password);
-    if (!pass) return next(new Error("Wrong password!"), { cause: 400 });
-    
+    const { email, password } = req.validated;
+    const user = await User.findOne({ email }).select('+password +tokenVersion');
+    if (!user || !await bcryptjs.compare(password, user.password)) {
+        return next(new Error('Invalid email or password!', { cause: 401 }));
+    }
+    if (!user.isConfirmed) return next(new Error('Email must be activated!', { cause: 403 }));
+
     const token = jwt.sign(
-        { id: user._id, email: user.email, role: user.role },
+        { id: user._id, email: user.email, role: user.role, tokenVersion: user.tokenVersion ?? 0 },
         process.env.TOKEN_KEY,
-        { expiresIn: "3d" }
+        { algorithm: 'HS256', expiresIn: '3d', jwtid: randomUUID() }
     );
-    
-    await Token.create({ token, user: user._id, agent: req.headers["user-agent"] });
+
+    await Token.create({ token, user: user._id, agent: req.get('user-agent') });
     return res.json({ success: true, token });
 });
 
-// Send Forget Code
-export const forgetCode = asyncHandler(async (req, res, next) => {
-    const { email } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return next(new Error("Invalid email!"));
-    
-    const forgetCode = Randomstring.generate({ length: 5, charset: "numeric" });
-    user.forgetCode = forgetCode;
-    await user.save();
-    
-    return await sendEmail({ to: email, subject: "Reset your password", html: resetPassTemp(forgetCode) })
-        ? res.json({ success: true, message: "Forget code sent!" })
-        : next(new Error("Something went wrong!"));
+export const forgetCode = asyncHandler(async (req, res) => {
+    const { email } = req.validated;
+    const forgetCode = String(randomInt(0, 100000)).padStart(5, '0');
+    const user = await User.findOneAndUpdate({ email }, { $set: { forgetCode } });
+    if (user) await sendEmail({ to: email, subject: 'Reset your password', html: resetPassTemp(forgetCode) });
+    return res.json({ success: true, message: 'Forget code sent!' });
 });
 
-// Reset Password
 export const resetPassword = asyncHandler(async (req, res, next) => {
-    const { forgetCode, password, email } = req.body;
-    const user = await User.findOne({ email, forgetCode });
-    if (!user) return next(new Error("Invalid code!"));
-    
-    user.password = bcryptjs.hashSync(password, Number(process.env.SALT_ROUND));
-    user.forgetCode = undefined;
-    await user.save();
-    
-    await Token.updateMany({ user: user._id }, { isValid: false });
-    return res.json({ success: true, message: "Password updated! Try to log in." });
+    const { forgetCode, password, email } = req.validated;
+    const user = await User.findOneAndUpdate(
+        { email, forgetCode },
+        {
+            $set: { password: await hashPassword(password) },
+            $unset: { forgetCode: 1 },
+            $inc: { tokenVersion: 1 }
+        }
+    );
+    if (!user) return next(new Error('Invalid code!', { cause: 400 }));
+    return res.json({ success: true, message: 'Password updated! Try to log in.' });
 });

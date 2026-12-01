@@ -1,46 +1,42 @@
 import authRouter from './modules/user/user.router.js';
 import imageRouter from './modules/image/image.router.js';
 import apartmentRoutes from './modules/apartment/apartment.router.js';
-import imageRoutes from './modules/image/image.router.js';
-import router from './modules/SavedApartments/SavedApartments.router.js';
-import MessageRouter from './modules/message/message.router.js'
+import savedRouter from './modules/SavedApartments/SavedApartments.router.js';
+import messageRouter from './modules/message/message.router.js';
 
 export const appRouter = (app, express) => {
-    // Global Middleware
-    app.use(express.json());
-    app.use(express.urlencoded({ extended: true })); // Support form data
+    app.use(express.json({ limit: '100kb' }));
+    app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-    // ROUTES
-    app.use("/auth", authRouter);
-    app.use("/image",imageRouter)
+    app.use('/auth', authRouter);
+    app.use('/image', imageRouter);
     app.use('/api/apartments', apartmentRoutes);
-    app.use('/saved',router)
-    app.use("/message",MessageRouter)
-
-    // Handle 404 Not Found
-    app.all("*", (req, res, next) => {
-        const error = new Error("Page not found!");
-        error.cause = 404;
-        return next(error);
-    });
-
-    // Handle JSON Parsing Errors
-    app.use((err, req, res, next) => {
-        if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid JSON format",
-            });
-        }
-        next(err);
-    });
-
-    // Global Error Handler
+    app.use('/saved', savedRouter);
+    app.use('/message', messageRouter);
+    app.use((_req, _res, next) => next(new Error('Page not found', { cause: 404 })));
     app.use((error, req, res, next) => {
-        return res.status(error.cause || 500).json({
-            success: false,
-            message: error.message,
-            stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-        });
+        if (res.headersSent) return next(error);
+
+        const statusCode = error.status ?? error.statusCode ?? error.cause;
+        let status = Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
+        let message = error.message;
+        if (error.type === 'entity.parse.failed') message = 'Invalid JSON format';
+        if (error.name === 'MulterError') {
+            status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+            message = error.code === 'LIMIT_FILE_SIZE' ? 'Image exceeds the 5 MiB limit' : 'Invalid upload';
+        } else if (['CastError', 'ValidationError'].includes(error.name)) {
+            status = 400;
+            message = 'Invalid request data';
+        } else if (error.code === 11000) {
+            status = 409;
+            message = 'Resource already exists';
+        }
+        if (status >= 500) {
+            if (process.env.NODE_ENV !== 'test') {
+                console.error(JSON.stringify({ event: 'request_error', method: req.method, status }));
+            }
+            message = 'Internal server error';
+        }
+        return res.status(status).json({ success: false, message: message || 'Request failed' });
     });
 };

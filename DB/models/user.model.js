@@ -1,6 +1,5 @@
 
 import mongoose, { Schema, model } from 'mongoose'
-import { Types } from 'mongoose'
 
 const userSchema = new Schema({
     FirstName: {
@@ -32,7 +31,8 @@ const userSchema = new Schema({
     },
     password: {
         type: String,
-        required: true
+        required: true,
+        select: false
     },
     gender: {
         type: String,
@@ -44,10 +44,17 @@ const userSchema = new Schema({
         default: false
     },
     forgetCode: {
-        type: String
+        type: String,
+        select: false
     },
     activationCode: {
-        type: String
+        type: String,
+        select: false
+    },
+    tokenVersion: {
+        type: Number,
+        default: 0,
+        select: false
     }
 }, { timestamps: true });
 

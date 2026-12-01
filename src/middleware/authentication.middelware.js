@@ -1,39 +1,43 @@
-import { asyncHandler } from './../utils/asynchandler.js'
-import { Token } from './../../DB/models/token.model.js'
-import { User } from './../../DB/models/user.model.js'
-import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken';
+import { isObjectIdOrHexString } from 'mongoose';
+import { Token } from '../../DB/models/token.model.js';
+import { User } from '../../DB/models/user.model.js';
+import { asyncHandler } from '../utils/asynchandler.js';
+
+function getToken(headers) {
+    if (typeof headers.authorization === 'string') {
+        return headers.authorization.match(/^Bearer\s+(\S+)$/i)?.[1];
+    }
+
+    const token = headers.token;
+    const prefix = process.env.BEARER_KEY || 'Bearer';
+    if (typeof token === 'string' && token.startsWith(prefix)) {
+        return token.slice(prefix.length).trim();
+    }
+}
 
 export const isAuthenticated = asyncHandler(async (req, res, next) => {
-    // Check if token exists in headers
-    let token = req.headers["token"]
-    if (!token) return next(new Error("Token required"), { cause: 400 });
+    const token = getToken(req.headers);
+    const unauthorized = new Error('A valid session is required', { cause: 401 });
+    if (!token) return next(unauthorized);
 
-    // Check if token starts with the correct BEARER_KEY
-    if (!token.startsWith(process.env.BEARER_KEY)) {
-        return next(new Error("Invalid token!"));
-    }
-
-    // Extract actual token from header
-    token = token.split(process.env.BEARER_KEY)[1];
-
-    // Verify token
     let decoded;
     try {
-        decoded = jwt.verify(token, process.env.TOKEN_KEY);
-    } catch (err) {
-        return next(new Error("Invalid or expired token!"));
+        decoded = jwt.verify(token, process.env.TOKEN_KEY, { algorithms: ['HS256'] });
+    } catch {
+        return next(unauthorized);
     }
 
-    // Check if token exists in DB and is valid
-    const tokenInDB = await Token.findOne({ token, isValid: true });
-    if (!tokenInDB) return next(new Error("Token doesn't exist or is invalid!"));
+    if (!isObjectIdOrHexString(decoded?.id)) return next(unauthorized);
+    const tokenExists = await Token.exists({ token, user: decoded.id, isValid: true });
+    if (!tokenExists) return next(unauthorized);
 
-    // Check if user exists using decoded.id instead of decoded.email
-    const user = await User.findById(decoded.id);
-    if (!user) return next(new Error("User not found!"));
+    const user = await User.findById(decoded.id).select('+tokenVersion');
+    // Sessions and users created before token versioning both start at version zero.
+    if (!user?.isConfirmed || (decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+        return next(unauthorized);
+    }
 
-    // Attach user to request object
     req.user = user;
-
     return next();
 });

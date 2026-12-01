@@ -14,6 +14,9 @@ function logStorageFailure(operation, error) {
     const message = String(error?.message ?? "");
     let reason = "provider_error";
     if (/must supply (cloud_name|api_key|api_secret)/i.test(message)) reason = "missing_credentials";
+    else if (/cloud[_ ]name.*disabled|disabled.*cloud[_ ]name/i.test(message)) reason = "cloud_disabled";
+    else if (/ip address|allowlist|whitelist/i.test(message)) reason = "access_restricted";
+    else if (error?.nonJson) reason = "non_json_provider_response";
     else if (status === 401 || status === 403 || /invalid signature|unknown api key|invalid api key/i.test(message)) {
         reason = /invalid signature/i.test(message) ? "invalid_signature" : "authorization_failed";
     } else if (status === 400) reason = "upload_rejected";
@@ -29,15 +32,32 @@ function logStorageFailure(operation, error) {
 
 export async function uploadApartmentImage(buffer) {
     try {
-        configureCloudinary();
-        const result = await new Promise((resolve, reject) => {
-            const stream = cloudinary.uploader.upload_stream(
-                { folder: "apartments", resource_type: "image" },
-                (error, uploaded) => error ? reject(error) : resolve(uploaded)
-            );
-            stream.once("error", reject);
-            stream.end(buffer);
+        const { CLOUD_NAME: cloudName, API_KEY: apiKey, API_SECRET: apiSecret } = process.env;
+        if (!cloudName) throw new Error("Must supply cloud_name");
+        if (!apiKey) throw new Error("Must supply api_key");
+        if (!apiSecret) throw new Error("Must supply api_secret");
+        const params = { folder: "apartments", timestamp: Math.floor(Date.now() / 1000).toString() };
+        const body = new FormData();
+        for (const [name, value] of Object.entries(params)) body.set(name, value);
+        body.set("api_key", apiKey);
+        body.set("signature", cloudinary.utils.api_sign_request(params, apiSecret));
+        const png = buffer[0] === 0x89;
+        const format = png ? "png" : "jpeg";
+        body.set("file", new Blob([buffer], { type: `image/${format}` }), `apartment.${format}`);
+
+        const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+            method: "POST",
+            body,
+            redirect: "error",
+            signal: AbortSignal.timeout(20_000),
         });
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+            throw Object.assign(new Error(result?.error?.message ?? "Unexpected upload response"), {
+                http_code: response.status,
+                nonJson: result === null,
+            });
+        }
         if (typeof result?.secure_url !== "string" || typeof result?.public_id !== "string") {
             throw new Error("Incomplete upload response");
         }

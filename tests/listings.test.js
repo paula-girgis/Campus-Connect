@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Writable } from "node:stream";
 import { Apartment } from "../DB/models/apartment.model.js";
 import { Image } from "../DB/models/image.model.js";
 import cloudinary from "../src/utils/cloudnairy.js";
 import { loginFixture, testApi } from "./support.js";
 
 const api = testApi();
+process.env.CLOUD_NAME = "testing";
+process.env.API_KEY = "test-key";
+process.env.API_SECRET = "fake-local-only-secret";
 const apartments = "/api/apartments";
 const validPng = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4b84AAANvATfJeE0bAAAAAElFTkSuQmCC",
@@ -30,17 +32,11 @@ function createListing(authorization, fields = listing, file = validPng) {
 
 function mockCloudinary(t, destroyImage = async () => ({ result: "ok" })) {
     let uploads = 0;
-    const upload = t.mock.method(cloudinary.uploader, "upload_stream", (_options, callback) => {
+    const upload = t.mock.method(globalThis, "fetch", async () => {
         const publicId = `apartments/listing-test-${++uploads}`;
-        return new Writable({
-            write(_chunk, _encoding, complete) { complete(); },
-            final(complete) {
-                callback(null, {
-                    public_id: publicId,
-                    secure_url: `https://res.cloudinary.com/testing/image/upload/${publicId}.png`,
-                });
-                complete();
-            },
+        return Response.json({
+            public_id: publicId,
+            secure_url: `https://res.cloudinary.com/testing/image/upload/${publicId}.png`,
         });
     });
     const destroy = t.mock.method(cloudinary.uploader, "destroy", destroyImage);

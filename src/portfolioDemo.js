@@ -25,6 +25,13 @@ const styles = [
     '.hero{padding:1rem 0 2rem}',
     '.hero-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1.4rem}',
     '.notice{padding:.8rem 1rem;border:1px solid #aec9bb;border-radius:.7rem;background:#eaf2ed;color:#244a39}',
+    '.workflow-guide{margin:1rem 0}',
+    '.walkthrough{margin:.65rem 0}',
+    '.walkthrough summary{font-weight:700;cursor:pointer}',
+    '.walkthrough[open] summary{margin-bottom:.65rem}',
+    '.walkthrough ol{padding-left:1.3rem}',
+    '.walkthrough li{margin:.45rem 0}',
+    '.flow-action{padding:0;border:0;background:transparent;color:#15563e;font-weight:650;text-decoration:underline;cursor:pointer}',
     '.playground-grid{display:grid;grid-template-columns:minmax(17rem,24rem) minmax(0,1fr);gap:1rem;align-items:start}',
     '.endpoint-list{max-height:70vh;overflow:auto;padding-right:.25rem}',
     '.endpoint-group{margin:.9rem 0}',
@@ -63,6 +70,39 @@ function page(title, content, width = '') {
         content + '</main></body></html>';
 }
 
+function selectOperationButton(operationId, label) {
+    return '<button class="flow-action" type="button" data-select-operation="' + escapeHtml(operationId) + '">' + escapeHtml(label) + '</button>';
+}
+
+function workflowDetails(title, steps, isOpen = false) {
+    return '<details class="walkthrough"' + (isOpen ? ' open' : '') + '><summary>' + escapeHtml(title) + '</summary><ol>' +
+        steps.map(step => '<li>' + step + '</li>').join('') + '</ol></details>';
+}
+
+function apiWalkthrough() {
+    const renterSteps = [
+        'Load ' + selectOperationButton('auth.login', 'POST /auth/login') + ' and run it to switch to the renter demo account.',
+        'Load ' + selectOperationButton('apartments.list', 'GET /api/apartments/getApartments') + ' to browse the seeded homes.',
+        'Load ' + selectOperationButton('apartments.add', 'POST /api/apartments/addApartment') + ' and run it to add a fictional listing.',
+        'Load ' + selectOperationButton('images.upload', 'POST /image/upload') + ' and run it. To attach the placeholder to your new listing, replace apartment_id with its returned ID.',
+        'Press Reset sandbox to restore fictional seed data. Nothing is saved to production.',
+    ];
+    const studentSteps = [
+        'Load ' + selectOperationButton('auth.login', 'POST /auth/login') + ', change the email to student@demo.local, and run it.',
+        'Load ' + selectOperationButton('saved.toggle', 'POST /saved/toggle/:apartmentId') + ' to save demo-apartment-1, then try ' + selectOperationButton('saved.list', 'GET /saved/all') + '.',
+        'Load ' + selectOperationButton('messages.send', 'POST /message/send') + ' to send a fictional message to renter@demo.local.',
+    ];
+    const accountSteps = [
+        'Run ' + selectOperationButton('auth.register', 'POST /auth/register') + ', copy activationCode from the response, then paste it into ' + selectOperationButton('auth.confirm', 'GET /auth/confirmEmail/:activationCode') + '.',
+        'For password recovery, run ' + selectOperationButton('auth.forgot', 'PATCH /auth/forgetCode') + ' first, then use the returned demoCode in ' + selectOperationButton('auth.reset', 'PATCH /auth/resetPassword') + '.',
+        'Activation and recovery codes are shown in the simulated response; no email is sent.',
+    ];
+    return '<section class="panel workflow-guide" aria-label="Guided API examples"><h2>Try an example flow</h2>' +
+        workflowDetails('1. Browse and add a renter listing', renterSteps, true) +
+        workflowDetails('2. Save a home and send a message as a student', studentSteps) +
+        workflowDetails('3. Register, activate, or reset a demo account', accountSteps) + '</section>';
+}
+
 function apiPlaygroundPage() {
     const catalogJson = JSON.stringify(DEMO_API_CATALOG).replaceAll('<', '\\u003c');
     const content = '<section class="hero"><h1>API sandbox</h1>' +
@@ -70,10 +110,11 @@ function apiPlaygroundPage() {
         '<p class="notice">Isolated simulation: changes stay in this browser session. No production database, real email, or Cloudinary upload is used.</p></section>' +
         '<p class="notice">Demo sign-in: student@demo.local or renter@demo.local · password DemoOnly123!. Run <code>POST /auth/login</code> to switch accounts. These credentials work only in this simulator.</p>' +
         '<p class="muted">Run registration before email confirmation, and request a reset code before password reset. Listing and image changes need the renter demo account.</p>' +
+        apiWalkthrough() +
         '<div class="playground-grid"><aside class="panel" aria-label="API operations">' +
         '<label class="field"><span>Find an endpoint</span><input id="endpoint-search" type="search" placeholder="Filter by path or feature"></label>' +
         '<div id="endpoint-list" class="endpoint-list"></div></aside>' +
-        '<section class="panel" aria-label="Request playground"><h2 id="operation-title">Choose an API operation</h2>' +
+        '<section class="panel" id="request-playground" aria-label="Request playground"><h2 id="operation-title">Choose an API operation</h2>' +
         '<p id="operation-description" class="muted"></p><div class="request-line"><span id="operation-method" class="method"></span>' +
         '<code id="operation-path" class="path"></code><span id="operation-access" class="access"></span></div>' +
         '<label class="field"><span>Example request data (JSON)</span><textarea id="request-input" spellcheck="false" aria-label="Example request data"></textarea></label>' +

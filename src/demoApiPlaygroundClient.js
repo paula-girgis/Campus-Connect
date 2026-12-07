@@ -99,6 +99,16 @@ operationList.addEventListener('click', event => {
 });
 search.addEventListener('input', renderOperations);
 
+for (const button of document.querySelectorAll('[data-select-operation]')) {
+    button.addEventListener('click', () => {
+        selectOperation(button.dataset.selectOperation);
+        renderOperations();
+        status.textContent = 'Example loaded. Review the JSON, then run the simulation.';
+        document.getElementById('request-playground').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        input.focus({ preventScroll: true });
+    });
+}
+
 document.getElementById('run-operation').addEventListener('click', async event => {
     let requestInput;
     try {

@@ -9,6 +9,9 @@ const api = request(createApp());
 test('the public sandbox lists all 22 project API operations and serves the playground client', async () => {
     const page = await api.get('/demo/api').expect(200);
     assert.match(page.text, /Explore all 22 Campus Connect API operations/);
+    assert.match(page.text, /Try an example flow/);
+    assert.match(page.text, /data-select-operation="auth\.login"/);
+    assert.match(page.text, /Register, activate, or reset a demo account/);
 
     const catalog = await api.get('/demo/api/catalog').expect(200);
     assert.equal(catalog.body.operations.length, 22);

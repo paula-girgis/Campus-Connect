@@ -4,11 +4,13 @@ import { connectDB } from './DB/connection.js';
 import { User } from './DB/models/user.model.js';
 import { createApp } from './src/app.js';
 import { startupFailureReason } from './src/startupFailure.js';
+import { mountPortfolioDemo } from './src/portfolioDemo.js';
 
 const app = express();
 let databaseReady;
 
 app.disable('x-powered-by');
+mountPortfolioDemo(app);
 app.use(async (_req, res, next) => {
     let stage = 'token_configuration';
     try {

@@ -9,6 +9,15 @@ import { mountPortfolioDemo } from './src/portfolioDemo.js';
 const app = express();
 let databaseReady;
 
+if (process.env.VERCEL_ENV === 'production') {
+    if (process.env.CAMPUS_PRODUCTION_CONNECTION_URL) {
+        process.env.CONNECTION_URL = process.env.CAMPUS_PRODUCTION_CONNECTION_URL;
+    }
+    if (process.env.CAMPUS_PRODUCTION_TOKEN_KEY) {
+        process.env.TOKEN_KEY = process.env.CAMPUS_PRODUCTION_TOKEN_KEY;
+    }
+}
+
 app.disable('x-powered-by');
 mountPortfolioDemo(app);
 app.use(async (_req, res, next) => {

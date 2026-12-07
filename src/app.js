@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import mongoose from 'mongoose';
+import { health } from './health.ts';
 import { appRouter } from './app.router.js';
 
 export function createApp() {
@@ -20,13 +20,7 @@ export function createApp() {
         allowedHeaders: ['Content-Type', 'Authorization', 'token']
     }));
     app.get('/', (_req, res) => res.json({ service: 'Campus Connect API', health: '/health' }));
-    app.get('/health', (_req, res) => {
-        const connected = mongoose.connection.readyState === 1;
-        res.set('Cache-Control', 'no-store').status(connected ? 200 : 503).json({
-            status: connected ? 'ok' : 'unavailable',
-            database: connected ? 'connected' : 'disconnected'
-        });
-    });
+    app.get('/health', health);
     appRouter(app, express);
     return app;
 }

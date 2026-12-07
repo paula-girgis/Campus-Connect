@@ -1,10 +1,12 @@
 # Campus Connect API
 
+[Live API](https://campus-connect-api-995g.onrender.com/) � [Database health](https://campus-connect-api-995g.onrender.com/health)
+
 Campus Connect is an Express and MongoDB API for student housing listings, saved apartments, and messaging between students and renters.
 
 ## Run locally
 
-1. Install Node.js 22 and start MongoDB. To run both services with Docker, see the [operations guide](docs/OPERATIONS.md).
+1. Install Node.js 22.18 or later and start MongoDB. To run both services with Docker, see the [operations guide](docs/OPERATIONS.md).
 2. Copy `.env.example` to `.env`. Set `CONNECTION_URL` and generate a unique JWT signing key with `node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.log(randomBytes(32).toString('hex'))"`.
 3. Run `npm ci` and `npm start`. The default API URL is `http://localhost:3000`. Request `/health` to check MongoDB readiness.
 
@@ -20,6 +22,7 @@ Register with `FirstName`, `LastName`, `email`, `password`, and `role` (`user` o
 
 | Method | Path | Access and inputs |
 | --- | --- | --- |
+| GET | `/` | Public. Identifies the API and links to readiness. |
 | GET | `/health` | Public. Returns HTTP 200 when MongoDB is ready or 503 when it is unavailable. |
 | POST | `/auth/register` | Public. Registers an account and sends the activation email. |
 | GET | `/auth/confirmEmail/:activationCode` | Public. Activates an account using the token delivered in the link. |
@@ -47,3 +50,7 @@ Import the [Postman collection](postman/Campus-Connect.postman_collection.json).
 ## Checks and operations
 
 Run `npm ci`, `npm run lint`, `npm test`, and `docker build -t campus-connect:local .`. See the [operations guide](docs/OPERATIONS.md) for Docker, environment settings, demo data, backups, restoration, deployment verification, and rollback.
+
+## TypeScript routes
+
+The health check, apartment listing, and city search handlers use TypeScript. Node.js 22.18 or later runs these files directly. Run `npm run typecheck` to check the route types.

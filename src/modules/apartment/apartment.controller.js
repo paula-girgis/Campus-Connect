@@ -3,17 +3,7 @@ import { Apartment } from "../../../DB/models/apartment.model.js";
 import { Image } from "../../../DB/models/image.model.js";
 import { destroyApartmentImage, uploadApartmentImage } from "../../utils/cloudnairy.js";
 
-const apartmentImages = [
-    {
-        $lookup: {
-            from: "images",
-            localField: "_id",
-            foreignField: "apartment_id",
-            as: "images",
-        },
-    },
-    { $unset: ["ownershipVerified", "deletionPending", "images.user_id", "images.cloudinaryPublicId"] },
-];
+import { apartmentImages } from "./apartment.queries.ts";
 
 function mapsLink(location) {
     return location
@@ -61,11 +51,6 @@ export async function addApartment(req, res) {
     res.status(201).json({ message: "Apartment and image added successfully", apartment, image });
 }
 
-export async function getApartments(_req, res) {
-    const apartments = await Apartment.aggregate(apartmentImages);
-    res.status(200).json(apartments);
-}
-
 export async function getApartmentById(req, res) {
     const apartment = await Apartment.aggregate([
         { $match: { _id: new mongoose.Types.ObjectId(req.validated.id) } },
@@ -100,16 +85,4 @@ export async function deleteApartment(req, res) {
     await Image.deleteMany({ apartment_id: id });
     await Apartment.deleteOne(owner);
     res.status(200).json({ message: "Apartment deleted successfully" });
-}
-
-export async function searchApartmentByCity(req, res) {
-    const city = req.validated.city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const apartments = await Apartment.aggregate([
-        { $match: { city: { $regex: city, $options: "i" } } },
-        ...apartmentImages,
-    ]);
-    if (!apartments.length) {
-        return res.status(404).json({ message: "No apartments found in the specified city" });
-    }
-    res.status(200).json({ apartments });
 }

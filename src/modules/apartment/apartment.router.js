@@ -8,10 +8,9 @@ import {
     addApartment,
     deleteApartment,
     getApartmentById,
-    getApartments,
-    searchApartmentByCity,
     updateApartment,
 } from "./apartment.controller.js";
+import { getApartments, searchApartmentByCity } from "./apartment.queries.ts";
 import {
     apartmentCityValidation,
     apartmentIdValidation,

@@ -12,7 +12,11 @@ function hashPassword(password) {
 }
 
 function activationLink(activationCode) {
-    const baseUrl = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL;
+    const vercelHost = process.env.VERCEL_ENV === 'production'
+        ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+        : process.env.VERCEL_URL;
+    const baseUrl = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL
+        || (vercelHost ? `https://${vercelHost}` : undefined);
     if (!baseUrl && process.env.NODE_ENV === 'production') {
         throw new Error('A public API URL is required to send account activation links');
     }

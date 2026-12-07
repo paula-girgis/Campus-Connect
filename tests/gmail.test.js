@@ -17,9 +17,13 @@ const variables = {
     API_SECRET: 'fixture-upload-secret'
 };
 
-function configure(t) {
-    const previous = Object.fromEntries(Object.keys(variables).map(key => [key, process.env[key]]));
-    Object.assign(process.env, variables);
+function configure(t, overrides = {}) {
+    const settings = { ...variables, ...overrides };
+    const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+    for (const [key, value] of Object.entries(settings)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
     t.after(() => {
         for (const [key, value] of Object.entries(previous)) {
             if (value === undefined) delete process.env[key];
@@ -63,7 +67,14 @@ test('Gmail token failures return 503 without invoking the send endpoint or logg
 });
 
 test('a new renter activates the account, signs in, and publishes an image-backed listing', async t => {
-    configure(t);
+    configure(t, {
+        NODE_ENV: 'production',
+        PUBLIC_BASE_URL: undefined,
+        RENDER_EXTERNAL_URL: undefined,
+        VERCEL_ENV: 'preview',
+        VERCEL_PROJECT_PRODUCTION_URL: 'campus-production.example.test',
+        VERCEL_URL: 'campus-preview.example.test',
+    });
     let activation;
     t.mock.method(globalThis, 'fetch', async (url, options) => {
         if (url === 'https://oauth2.googleapis.com/token') {
@@ -72,7 +83,7 @@ test('a new renter activates the account, signs in, and publishes an image-backe
         if (url === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') {
             const mime = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString()
                 .replace(/=\r?\n/g, '');
-            activation = mime.match(/\/auth\/confirmEmail\/[a-f0-9]{48}/)?.[0];
+            activation = mime.match(/https:\/\/[^/\s]+\/auth\/confirmEmail\/[a-f0-9]{48}/)?.[0];
             return Response.json({ id: 'fixture-message' });
         }
         assert.equal(url, 'https://api.cloudinary.com/v1_1/campus-fixture/image/upload');
@@ -89,8 +100,10 @@ test('a new renter activates the account, signs in, and publishes an image-backe
         ...credentials, FirstName: 'Demo', LastName: 'Renter', role: 'renter'
     }).expect(200);
     assert.ok(activation);
+    const activationUrl = new URL(activation);
+    assert.equal(activationUrl.origin, 'https://campus-preview.example.test');
     await api().post('/auth/login').send(credentials).expect(403);
-    await api().get(activation).expect(200);
+    await api().get(activationUrl.pathname).expect(200);
     const login = await api().post('/auth/login').send(credentials).expect(200);
     const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4b84AAANvATfJeE0bAAAAAElFTkSuQmCC', 'base64'

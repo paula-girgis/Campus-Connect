@@ -14,6 +14,8 @@ Campus Connect is an Express and MongoDB API for student housing listings, saved
 
 Set `CLOUD_NAME`, `API_KEY`, and `API_SECRET` for image uploads. For registration and account recovery emails, configure `EMAIL` and `EMAILPASSWORD` for Gmail SMTP, or `RESEND_API_KEY` and `EMAIL_FROM` for Resend HTTPS. `EMAIL_FROM` must use a sender permitted by Resend. The email and image integrations are optional for startup and required by the routes that use them.
 
+On Render, you can also use the Gmail API over HTTPS without a Resend sending domain. Enable the Gmail API in Google Cloud and authorize the sending mailbox with the `https://www.googleapis.com/auth/gmail.send` scope and offline access. Set `EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, and `GMAIL_REFRESH_TOKEN` on the service. When Gmail OAuth settings are present, the application uses Gmail for both account activation and password reset. Keep credentials in the host environment. OAuth projects in external testing mode can issue refresh tokens that expire after seven days. For a lasting deployment, use a Google OAuth audience and publishing mode appropriate for your sender account. [Google setup documentation](https://developers.google.com/identity/protocols/oauth2/web-server#offline).
+
 Use `PUBLIC_BASE_URL` to set the public origin in account activation links when needed. Set `CORS_ORIGINS` to the comma-separated browser origins allowed to call the API. Tools such as curl and Postman can connect without sending an `Origin` header.
 
 ## Authentication

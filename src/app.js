@@ -19,6 +19,7 @@ export function createApp() {
         },
         allowedHeaders: ['Content-Type', 'Authorization', 'token']
     }));
+    app.get('/', (_req, res) => res.json({ service: 'Campus Connect API', health: '/health' }));
     app.get('/health', (_req, res) => {
         const connected = mongoose.connection.readyState === 1;
         res.set('Cache-Control', 'no-store').status(connected ? 200 : 503).json({

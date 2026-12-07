@@ -4,6 +4,8 @@
 
 Campus Connect is an Express and MongoDB API for student housing listings, saved apartments, and messaging between students and renters.
 
+[40-second API demo using test data](docs/campus-connect-demo.mp4)
+
 ## Run locally
 
 1. Install Node.js 22.18 or later and start MongoDB. To run both services with Docker, see the [operations guide](docs/OPERATIONS.md).

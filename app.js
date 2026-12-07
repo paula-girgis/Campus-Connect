@@ -4,7 +4,6 @@ import { connectDB } from './DB/connection.js';
 import { User } from './DB/models/user.model.js';
 import { createApp } from './src/app.js';
 import { startupFailureReason } from './src/startupFailure.js';
-import { mountPortfolioDemo } from './src/portfolioDemo.js';
 
 const app = express();
 let databaseReady;
@@ -19,8 +18,9 @@ if (process.env.VERCEL_ENV === 'production') {
 }
 
 app.disable('x-powered-by');
-mountPortfolioDemo(app);
-app.use(async (_req, res, next) => {
+app.use(async (req, res, next) => {
+    if (req.path === '/demo' || req.path.startsWith('/demo/')) return next();
+
     let stage = 'token_configuration';
     try {
         if ((process.env.TOKEN_KEY || '').length < 32) throw new Error('Invalid token configuration');

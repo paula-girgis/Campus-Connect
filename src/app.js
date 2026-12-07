@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { health } from './health.ts';
 import { appRouter } from './app.router.js';
+import { mountPortfolioDemo } from './portfolioDemo.js';
 
 export function createApp() {
     const app = express();
@@ -12,6 +13,8 @@ export function createApp() {
         app.set('trust proxy', proxyHops);
     }
 
+    app.use('/demo/api', express.json({ limit: '32kb' }));
+    mountPortfolioDemo(app);
     app.use(cors({
         origin(origin, callback) {
             if (!origin || origins.has(origin)) return callback(null, true);

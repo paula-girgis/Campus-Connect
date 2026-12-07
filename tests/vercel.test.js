@@ -28,4 +28,11 @@ test('the Vercel entry point connects MongoDB before serving concurrent API requ
     ]);
     assert.deepEqual(health.body, { status: 'ok', database: 'connected' });
     assert.equal(root.body.service, 'Campus Connect API');
+
+    await mongoose.disconnect();
+    delete process.env.CONNECTION_URL;
+    await request(app).post('/demo/api/reset').send({}).expect(200);
+    const isolatedDemo = await request(app).post('/demo/api/execute').send({ operationId: 'apartments.list' }).expect(200);
+    assert.equal(isolatedDemo.body.status, 200);
+    assert.equal(isolatedDemo.body.body.length, 2);
 });

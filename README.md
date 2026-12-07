@@ -1,6 +1,8 @@
 # Campus Connect API
 
-[Live API](https://campus-connect-api-995g.onrender.com/) � [Database health](https://campus-connect-api-995g.onrender.com/health)
+[Live API](https://flat-finder-sandy.vercel.app/) · [Database health](https://flat-finder-sandy.vercel.app/health) · [Try all APIs in the sandbox](https://flat-finder-sandy.vercel.app/demo/api)
+
+The live API and portfolio demo use the same Vercel project. The API sandbox simulates all 22 API operations with fictional browser-session data; it does not write to the production database, send real email, or upload files to Cloudinary.
 
 Campus Connect is an Express and MongoDB API for student housing listings, saved apartments, and messaging between students and renters.
 

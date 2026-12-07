@@ -4,7 +4,7 @@
   "buildCommand": "npm run typecheck",
   "functions": {
     "app.js": {
-      "includeFiles": "src/**/*.ts"
+      "includeFiles": "src/**/*"
     }
   }
 }

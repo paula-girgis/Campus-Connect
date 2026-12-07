@@ -12,10 +12,12 @@ test('the public sandbox lists all 22 project API operations and serves the play
     assert.match(page.text, /Try an example flow/);
     assert.match(page.text, /data-select-operation="auth\.login"/);
     assert.match(page.text, /Register, activate, or reset a demo account/);
+    assert.match(page.text, /to save demo-apartment-2/);
 
     const catalog = await api.get('/demo/api/catalog').expect(200);
     assert.equal(catalog.body.operations.length, 22);
     assert.equal(new Set(catalog.body.operations.map(operation => operation.id)).size, 22);
+    assert.equal(catalog.body.operations.find(operation => operation.id === 'saved.toggle').exampleInput.apartmentId, 'demo-apartment-2');
 
     const client = await api.get('/demo/api/playground.js').expect(200);
     assert.match(client.text, /demo\/api\/execute/);
@@ -124,7 +126,9 @@ test('registration, activation, login, reset, saved homes, and messages stay in 
         password: 'UpdatedDemo123!', confirmPassword: 'UpdatedDemo123!',
     }).status, 200);
 
-    assert.equal(call('saved.toggle', { apartmentId: 'demo-apartment-2' }).status, 201);
+    const saved = call('saved.toggle', DEMO_API_CATALOG.find(operation => operation.id === 'saved.toggle').exampleInput);
+    assert.equal(saved.status, 201);
+    assert.equal(saved.body.saved, true);
     assert.equal(call('saved.list', {}).body.count, 2);
 
     const sent = call('messages.send', { receiverEmail: 'renter@demo.local', content: 'Is the room available?' });

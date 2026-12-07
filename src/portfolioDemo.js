@@ -89,7 +89,7 @@ function apiWalkthrough() {
     ];
     const studentSteps = [
         'Load ' + selectOperationButton('auth.login', 'POST /auth/login') + ', change the email to student@demo.local, and run it.',
-        'Load ' + selectOperationButton('saved.toggle', 'POST /saved/toggle/:apartmentId') + ' to save demo-apartment-1, then try ' + selectOperationButton('saved.list', 'GET /saved/all') + '.',
+        'Load ' + selectOperationButton('saved.toggle', 'POST /saved/toggle/:apartmentId') + ' to save demo-apartment-2, then try ' + selectOperationButton('saved.list', 'GET /saved/all') + '.',
         'Load ' + selectOperationButton('messages.send', 'POST /message/send') + ' to send a fictional message to renter@demo.local.',
     ];
     const accountSteps = [
